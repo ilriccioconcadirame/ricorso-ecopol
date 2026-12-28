@@ -92,6 +92,37 @@ jobs:
               }
 
 
+          def tiktok_cards():
+              videos = [
+                  ('7690218595170749718', 'Il territorio visto dall’alto'),
+                  ('7690110479133379862', 'Perché facciamo ricorso?'),
+                  ('7689831131503447318', 'ECOPOL: cosa è stato autorizzato?'),
+              ]
+              cards = []
+              for number, (key, title) in enumerate(videos, 1):
+                  url = 'https://www.tiktok.com/@ilricciorovigo/video/' + key
+                  cover = Path('tiktok-' + key + '.jpg')
+                  if not cover.exists():
+                      try:
+                          endpoint = 'https://www.tiktok.com/oembed?' + urlencode({'url': url})
+                          with urlopen(endpoint, timeout=5) as response:
+                              thumb = json.loads(response.read(200000))['thumbnail_url']
+                          parsed = urlparse(thumb)
+                          if parsed.scheme != 'https' or not (parsed.hostname or '').endswith(('.tiktokcdn.com', '.tiktokcdn-us.com', '.tiktokcdn-eu.com', '.tiktok.com', '.tiktokv.com')):
+                              raise ValueError('Unexpected image host')
+                          with urlopen(thumb, timeout=5) as response:
+                              data = response.read(2000001)
+                          if 1000 < len(data) <= 2000000 and data.startswith(bytes.fromhex('ffd8ff')) and data.endswith(bytes.fromhex('ffd9')):
+                              cover.write_bytes(data)
+                      except Exception:
+                          print('TikTok preview unavailable, keeping local card:', key)
+                  art = f'<img src="{cover.name}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:contain">' if cover.exists() else f'<span style="display:grid;place-items:center;gap:12px;width:100%;height:100%;padding:20px;background:linear-gradient(#102e22aa,#102e22cc),url(hero-ecopol.png) {number * 35 - 20}% center/cover"><span style="font-weight:800;letter-spacing:.14em;color:white">IL RICCIO · 0{number}</span><span style="font: bold 25px/1.1 Georgia,serif;text-align:center;color:white">{title}</span><span style="color:white;font-size:24px">▶</span></span>'
+                  cards.append(f'''<a href="{url}" target="_blank" rel="noopener" style="display:flex;flex-direction:column;border-radius:15px;overflow:hidden;background:var(--green);color:white;text-decoration:none">
+                  <span style="display:grid;place-items:center;height:220px;background:#f6f4ea;overflow:hidden">{art}</span>
+                  <strong style="padding:16px 18px;font-size:1.04rem;line-height:1.35;color:white" {'hidden' if not cover.exists() else ''}>{title}</strong>
+                  <span style="margin-top:auto;padding:14px 18px 16px;color:white;font-size:.9rem">▶ Guarda su TikTok ↗</span></a>''')
+              return ''.join(cards)
+
           def render_windows(feed):
               latest = {}
               for post in sorted(feed["posts"], key=lambda p: p["published_at"], reverse=True):
@@ -119,13 +150,12 @@ jobs:
           </div>
           <div class="social-window tiktok-window">
           <div class="social-window-head"><strong>TikTok</strong><a href="https://www.tiktok.com/@ilricciorovigo" rel="noopener" target="_blank">Segui @ilricciorovigo ↗</a></div>
-          <blockquote cite="https://www.tiktok.com/@ilricciorovigo" class="tiktok-embed" data-embed-type="creator" data-unique-id="ilricciorovigo" style="max-width:780px;min-width:0"><section><a href="https://www.tiktok.com/@ilricciorovigo?refer=creator_embed" target="_blank" rel="noopener">@ilricciorovigo</a></section></blockquote>
+          <div id="video-tiktok" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:14px">{tiktok_cards()}</div>
           </div>
           </div>
           <p class="social-note">Foto, video e aggiornamenti dai nostri canali. Se una finestra non si carica, puoi aprire il contenuto direttamente sul social.</p>
           </div>
           <script async src="https://www.instagram.com/embed.js"></script>
-          <script async src="https://www.tiktok.com/embed.js"></script>
           <!-- META POSTS END -->'''
 
 
@@ -169,6 +199,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add social-posts.json index.html
+          for cover in tiktok-*.jpg; do if [ -f "$cover" ]; then git add -- "$cover"; fi; done
           if ! git diff --cached --quiet; then
             git commit -m "Update public Meta posts"
             git push
